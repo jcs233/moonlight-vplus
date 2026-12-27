@@ -13,6 +13,7 @@ import android.view.ViewConfiguration
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import com.limelight.binding.input.DesktopMousePosition
+import com.limelight.binding.input.RelativePointerMotion
 import com.limelight.binding.input.touch.AbsoluteTouchContext
 import com.limelight.binding.input.touch.EnhancedTouchGestureRouteOwner
 import com.limelight.binding.input.touch.NativeTouchContext
@@ -322,8 +323,7 @@ class TouchInputHandler(private val game: Game) {
     private val outsideStreamScrollScaler = TouchpadScrollScaler()
     var detectMouseMiddle = false         // 键盘处理也会读写
     var detectMouseMiddleDown = false     // 键盘处理也会读写
-    private var relativeTouchpadRemainderX = 0f
-    private var relativeTouchpadRemainderY = 0f
+    private val relativeMotion = RelativePointerMotion()
     private lateinit var nonRootTouchpadHandler: NonRootTouchpadHandler
     private lateinit var hardwareTouchpadGesture: HardwareTouchpadGesture
     private val systemScrollX = TouchpadScrollScaler()
@@ -353,6 +353,7 @@ class TouchInputHandler(private val game: Game) {
         if (!game.grabbedInput) return threeFingerPanZoom.isDrainingSequence(event)
 
         val eventSource = event.source
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) relativeMotion.forget(event.deviceId)
         val hasStylusTool = eventHasStylusTool(event)
 
         if (view != null && hasStylusTool && trySendPenEvent(view, event)) {
@@ -2050,27 +2051,12 @@ class TouchInputHandler(private val game: Game) {
     }
 
     private fun scaleRelativeTouchpadDelta(event: MotionEvent, deltaX: Float, deltaY: Float): Pair<Short, Short> {
-        if ((event.source and InputDevice.SOURCE_TOUCHPAD) != InputDevice.SOURCE_TOUCHPAD) {
-            relativeTouchpadRemainderX = 0f
-            relativeTouchpadRemainderY = 0f
-            return deltaX.toInt().toShort() to deltaY.toInt().toShort()
-        }
-
-        val speedPercent = game.prefConfig.hardwareTouchpadPointerSpeedPercent
-        val (scaledX, remainderX) = TouchpadPointerSpeed.scaleRelativeDelta(
-            deltaX,
-            relativeTouchpadRemainderX,
-            speedPercent
-        )
-        val (scaledY, remainderY) = TouchpadPointerSpeed.scaleRelativeDelta(
-            deltaY,
-            relativeTouchpadRemainderY,
-            speedPercent
-        )
-        relativeTouchpadRemainderX = remainderX
-        relativeTouchpadRemainderY = remainderY
-        return scaledX.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort() to
-            scaledY.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        val prefs = game.prefConfig
+        val speed = if (event.isFromSource(InputDevice.SOURCE_TOUCHPAD)) {
+            prefs.hardwareTouchpadPointerSpeedPercent
+        } else PreferenceConfiguration.DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED
+        return relativeMotion.consume(event.deviceId, event.source, deltaX, deltaY, speed,
+            prefs.mouseAxisCorrection, prefs.absoluteMouseMode)
     }
 
     @RequiresApi(34)
@@ -2106,6 +2092,7 @@ class TouchInputHandler(private val game: Game) {
     }
 
     fun cancelNonRootTouchpad() {
+        relativeMotion.reset()
         systemScrollX.reset()
         systemScrollY.reset()
         hardwareTouchpadGesture.cancel { nonRootTouchpadHandler.cancelAll(game.conn) }
@@ -2179,6 +2166,7 @@ class TouchInputHandler(private val game: Game) {
      */
     fun initTouchContexts(conn: NvConnection, streamView: StreamView, prefConfig: PreferenceConfiguration) {
         desktopMousePosition = DesktopMousePosition()
+        relativeMotion.reset()
         keyboardGestureDownTime = null
         // Contact ownership and the negotiated touchpad protocol belong to this connection.
         hardwareTouchpadGesture = HardwareTouchpadGesture()

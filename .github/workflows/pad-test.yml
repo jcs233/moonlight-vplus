@@ -1,0 +1,48 @@
+name: Pad Test APK
+on:
+  push:
+    branches: [test/xiaomi-touchpad-precision]
+permissions:
+  contents: read
+concurrency:
+  group: pad-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AUDIO_HAPTICS_SDK_DIR: ${{ github.workspace }}/.deps/moonlight-audio-haptics
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android-check
+        with:
+          audio-sdk-ref: b3f97c3bb7500ea7b1985aea568e5c7b40308d3b
+          cache-scope: pad-test
+      - name: Test input and build ARM64 client
+        run: |
+          ./gradlew --console=plain --max-workers=4 -Pandroid.injected.build.abi=arm64-v8a \
+            :app:testNonRootDebugUnitTest --tests 'com.limelight.binding.input.*' \
+            :app:assembleNonRootDebug --continue
+      - name: Verify package, signature and native libraries
+        run: |
+          apk=$(find app/build/outputs/apk/nonRoot/debug -maxdepth 1 -name '*.apk' -print -quit)
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.limelight.vplus.padtest'" "$RUNNER_TEMP/badging.txt"
+          grep -F "application-label:'V+ Pad Test'" "$RUNNER_TEMP/badging.txt"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/entries.txt"
+          for lib in libmoonlight-core.so libpyrowave-shared.so libmoonlight_usbip.so libc++_shared.so; do
+            grep -Fx "lib/arm64-v8a/$lib" "$RUNNER_TEMP/entries.txt"
+          done
+          cp "$apk" VPlus-PadTest-arm64.apk
+          sha256sum VPlus-PadTest-arm64.apk > VPlus-PadTest-arm64.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VPlus-PadTest-arm64
+          path: VPlus-PadTest-arm64.apk*
+          if-no-files-found: error
