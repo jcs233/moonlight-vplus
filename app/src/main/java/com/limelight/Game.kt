@@ -329,7 +329,10 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     private val pointerCaptureDeviceListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = reconcileAbsoluteMouseLock()
 
-        override fun onInputDeviceRemoved(deviceId: Int) = reconcileAbsoluteMouseLock()
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            if (::touchInputHandler.isInitialized) touchInputHandler.forgetPointer(deviceId)
+            reconcileAbsoluteMouseLock()
+        }
 
         override fun onInputDeviceChanged(deviceId: Int) = reconcileAbsoluteMouseLock()
     }
@@ -401,6 +404,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     private fun onDesktopCaptureChanged(captured: Boolean) {
+        if (!captured && ::touchInputHandler.isInitialized) touchInputHandler.resetPointerMotion()
         if (!lockCaptureRequested) return
         if (captured && wantsLockCapture()) {
             streamView.removeCallbacks(lockCaptureTimeout)
@@ -2302,6 +2306,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     override fun onDestroy() {
+        if (::touchInputHandler.isInitialized) touchInputHandler.savePadTrace()
         destroying = true
         suspendAbsoluteMouseLock()
         crownInputDialog?.dismiss()
@@ -2380,6 +2385,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     override fun onPause() {
+        if (::touchInputHandler.isInitialized) touchInputHandler.savePadTrace()
         if (::controllerMouseHud.isInitialized) controllerMouseHud.clear()
         performanceOverlayManager?.cancelOverlayInteraction()
         if (::prefConfig.isInitialized && prefConfig.screenDs5Touchpad &&
@@ -3161,6 +3167,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         runOnUiThread {
             if (destroying || isFinishing || !onConnectionEstablished()) return@runOnUiThread
             remoteImeController.resetSession()
+            touchInputHandler.startPadTrace()
             connectionCallbackHandler.connectionStarted()
             restoreCrownAiProfile()
             withUsbForwarding { it.startForeground() }

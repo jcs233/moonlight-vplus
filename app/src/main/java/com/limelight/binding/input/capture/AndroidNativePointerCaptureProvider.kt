@@ -83,7 +83,9 @@ open class AndroidNativePointerCaptureProvider(
 
     override fun eventHasRelativeMouseAxes(event: MotionEvent): Boolean {
         val eventSource = event.source
-        return (eventSource == InputDevice.SOURCE_MOUSE_RELATIVE && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) ||
+        // A captured keyboard touchpad may retain TOOL_TYPE_FINGER on a mouse-relative event.
+        return (eventSource == InputDevice.SOURCE_MOUSE_RELATIVE && event.pointerCount > 0 &&
+            (event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE || event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER)) ||
             (eventSource == InputDevice.SOURCE_TOUCHPAD && targetView.hasPointerCapture())
     }
 

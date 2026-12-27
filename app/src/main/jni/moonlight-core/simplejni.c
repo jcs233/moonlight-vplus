@@ -18,21 +18,21 @@ extern uint16_t MicPortNumber;
 extern STREAM_CONFIGURATION StreamConfig;
 extern uint32_t EncryptionFeaturesEnabled;
 
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendMouseMove(JNIEnv *env, jclass clazz, jshort deltaX, jshort deltaY) {
-    LiSendMouseMoveEvent(deltaX, deltaY);
+    return LiSendMouseMoveEvent(deltaX, deltaY);
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendMousePosition(JNIEnv *env, jclass clazz,
         jshort x, jshort y, jshort referenceWidth, jshort referenceHeight) {
-    LiSendMousePositionEvent(x, y, referenceWidth, referenceHeight);
+    return LiSendMousePositionEvent(x, y, referenceWidth, referenceHeight);
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendMouseMoveAsMousePosition(JNIEnv *env, jclass clazz,
         jshort deltaX, jshort deltaY, jshort referenceWidth, jshort referenceHeight) {
-    LiSendMouseMoveAsMousePositionEvent(deltaX, deltaY, referenceWidth, referenceHeight);
+    return LiSendMouseMoveAsMousePositionEvent(deltaX, deltaY, referenceWidth, referenceHeight);
 }
 
 JNIEXPORT void JNICALL

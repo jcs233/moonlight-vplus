@@ -1,0 +1,13 @@
+<resources>
+    <string name="pad_test_arm">Record the next stream’s touchpad input</string>
+    <string name="pad_test_info">Records up to 2 minutes of pointer motion, device model, input modes and client submission results. No keys or host addresses. Stored locally, replacing the previous trace.</string>
+    <string name="pad_test_started">Recording pointer input for up to 2 minutes. Try slow and normal swipes.</string>
+    <string name="pad_test_export">Export touchpad log</string>
+    <string name="pad_test_export_summary">After streaming, save the latest trace as a text file.</string>
+    <string name="pad_test_empty">No trace available. Enable recording, start a stream and return here.</string>
+    <string name="pad_test_error">Could not save the log. Try a different folder.</string>
+    <string name="pad_test_saved">Touchpad log saved</string>
+    <string name="pad_test_clear">Clear touchpad log</string>
+    <string name="pad_test_confirm">Delete the local trace? Exported files will stay in place.</string>
+    <string name="pad_test_cleared">Local trace deleted</string>
+</resources>

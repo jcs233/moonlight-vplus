@@ -834,6 +834,18 @@
                 android:title="@string/settings_section_input_mouse"
                 android:layout="@layout/preference_category_material">
                 <CheckBoxPreference
+                    android:key="pad_test_record_next"
+                    android:defaultValue="false"
+                    android:title="@string/pad_test_arm"
+                    android:summary="@string/pad_test_info" />
+                <Preference
+                    android:key="pad_test_export"
+                    android:title="@string/pad_test_export"
+                    android:summary="@string/pad_test_export_summary" />
+                <Preference
+                    android:key="pad_test_clear"
+                    android:title="@string/pad_test_clear" />
+                <CheckBoxPreference
                     android:key="checkbox_optimize_hardware_touchpad"
                     android:title="@string/title_optimize_hardware_touchpad"
                     android:summary="@string/summary_optimize_hardware_touchpad"

@@ -12,6 +12,7 @@ internal class RelativePointerMotion {
 
     private val devices = mutableMapOf<Int, State>()
 
+    fun remainder(device: Int): Pair<Float, Float> = devices[device]?.let { it.x to it.y } ?: (0f to 0f)
     fun reset() = devices.clear()
     fun forget(device: Int) { devices.remove(device) }
 

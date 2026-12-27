@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: pad-test-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   apk:
     runs-on: ubuntu-latest

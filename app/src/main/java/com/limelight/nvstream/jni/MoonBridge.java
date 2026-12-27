@@ -680,11 +680,11 @@ public class MoonBridge {
 
     public static native void interruptConnection();
 
-    public static native void sendMouseMove(short deltaX, short deltaY);
+    public static native int sendMouseMove(short deltaX, short deltaY);
 
-    public static native void sendMousePosition(short x, short y, short referenceWidth, short referenceHeight);
+    public static native int sendMousePosition(short x, short y, short referenceWidth, short referenceHeight);
 
-    public static native void sendMouseMoveAsMousePosition(short deltaX, short deltaY, short referenceWidth, short referenceHeight);
+    public static native int sendMouseMoveAsMousePosition(short deltaX, short deltaY, short referenceWidth, short referenceHeight);
 
     public static native void sendMouseButton(byte buttonEvent, byte mouseButton);
 

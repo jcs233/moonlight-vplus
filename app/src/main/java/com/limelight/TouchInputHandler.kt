@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import com.limelight.binding.input.DesktopMousePosition
 import com.limelight.binding.input.RelativePointerMotion
+import com.limelight.binding.input.PadTrace
 import com.limelight.binding.input.touch.AbsoluteTouchContext
 import com.limelight.binding.input.touch.EnhancedTouchGestureRouteOwner
 import com.limelight.binding.input.touch.NativeTouchContext
@@ -324,6 +325,16 @@ class TouchInputHandler(private val game: Game) {
     var detectMouseMiddle = false         // 键盘处理也会读写
     var detectMouseMiddleDown = false     // 键盘处理也会读写
     private val relativeMotion = RelativePointerMotion()
+    private var padTrace: PadTrace? = null
+
+    internal fun startPadTrace() {
+        padTrace = PadTrace.startIfArmed(game) ?: return
+        Toast.makeText(game, R.string.pad_test_started, Toast.LENGTH_SHORT).show()
+    }
+
+    internal fun savePadTrace() { padTrace?.save() }
+    internal fun forgetPointer(device: Int) { relativeMotion.forget(device) }
+    internal fun resetPointerMotion() { relativeMotion.reset() }
     private lateinit var nonRootTouchpadHandler: NonRootTouchpadHandler
     private lateinit var hardwareTouchpadGesture: HardwareTouchpadGesture
     private val systemScrollX = TouchpadScrollScaler()
@@ -341,6 +352,7 @@ class TouchInputHandler(private val game: Game) {
 
     @RequiresApi(Build.VERSION_CODES.O)
     fun handleMotionEvent(view: View?, event: MotionEvent): Boolean {
+        padTrace?.input(event)
         if (event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 outsideStreamTouchSequenceGuard.beginSequence()
@@ -364,6 +376,7 @@ class TouchInputHandler(private val game: Game) {
         if (Build.VERSION.SDK_INT >= 34 && game.prefConfig.usesSystemMousePointer &&
             event.isFromSource(InputDevice.SOURCE_MOUSE) &&
             event.classification == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE) {
+            padTrace?.route("system-scroll")
             handleSystemTouchpadScroll(view, event)
             return true
         }
@@ -374,11 +387,16 @@ class TouchInputHandler(private val game: Game) {
             if (game.absoluteMouseLocked && game.inputCaptureProvider.eventHasRelativeMouseAxes(event)) {
                 updateLockedMousePosition(event)
             }
+            padTrace?.route("native-touchpad")
             hardwareTouchpadGesture.dispatch(
                 event.deviceId, event.actionMasked, game.prefConfig.usesSystemMousePointer && !game.absoluteMouseLocked,
                 game.inputCaptureProvider.isCapturingActive(),
                 primaryButtonDown = event.buttonState and MotionEvent.BUTTON_PRIMARY != 0,
-                sendContacts = { nonRootTouchpadHandler.handleMotionEvent(event, game.conn) },
+                sendContacts = {
+                    nonRootTouchpadHandler.handleMotionEvent(event, game.conn).also {
+                        padTrace?.route(if (it) "contacts-accepted" else "contacts-rejected")
+                    }
+                },
                 sendScroll = { sendMouseScroll(event) },
                 sendCancel = { nonRootTouchpadHandler.cancelAll(game.conn) }
             )
@@ -497,6 +515,7 @@ class TouchInputHandler(private val game: Game) {
                 )
                 // Some touchpads also report mouse events while the host is processing their contacts.
                 val touchpadOwnsMotion = hardwareTouchpadGesture.ownsContacts(event.deviceId)
+                if (touchpadOwnsMotion) padTrace?.route("owned-by-contacts")
                 if (!touchpadOwnsMotion) {
                     if (capturedDesktopMouse) updateLockedMousePosition(event)
                     else updateMousePosition(view, event)
@@ -569,6 +588,7 @@ class TouchInputHandler(private val game: Game) {
                 }
 
                 if (!game.inputCaptureProvider.isCapturingActive()) {
+                    padTrace?.route("no-capture")
                     navigationButtons.update(buttonState)
                     return true
                 }
@@ -586,6 +606,8 @@ class TouchInputHandler(private val game: Game) {
                         correctedDeltaX,
                         correctedDeltaY
                     )
+                    padTrace?.motion(rawDeltaX, rawDeltaY, correctedDeltaX, correctedDeltaY, deltaX, deltaY,
+                        !event.isFromSource(InputDevice.SOURCE_TOUCHPAD), relativeMotion.remainder(event.deviceId))
                     if (deltaX.toInt() != 0 || deltaY.toInt() != 0) {
                         if (game.prefConfig.absoluteMouseMode) {
                             val activeStreamView = game.activeStreamView!!
@@ -593,8 +615,10 @@ class TouchInputHandler(private val game: Game) {
                                 deltaX, deltaY,
                                 activeStreamView.width.toShort(), activeStreamView.height.toShort()
                             )
+                            padTrace?.submitted("relative-as-position", deltaX.toInt(), deltaY.toInt())
                         } else {
                             game.conn?.sendMouseMove(deltaX, deltaY)
+                            padTrace?.submitted("relative", deltaX.toInt(), deltaY.toInt())
                         }
                     }
                 } else if (allowsAbsoluteMouseFallback(game.prefConfig.externalMouseMode, eventSource, event.getToolType(0))) {
@@ -611,12 +635,15 @@ class TouchInputHandler(private val game: Game) {
                                         event.x.toInt().toShort(), event.y.toInt().toShort(),
                                         xMax.toShort(), yMax.toShort()
                                     )
+                                    padTrace?.submitted("pad-position", event.x.toInt(), event.y.toInt(), absolute = true)
                                 }
                             }
                         }
                     } else if (view != null) {
                         updateMousePosition(view, event)
                     }
+                } else {
+                    padTrace?.route("no-usable-axes")
                 }
 
                 if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
@@ -1166,6 +1193,7 @@ class TouchInputHandler(private val game: Game) {
             if (game.absoluteMouseLocked) showLockedMousePosition()
         }
         game.conn?.sendMousePosition(eventX.toInt().toShort(), eventY.toInt().toShort(), activeStreamView.width.toShort(), activeStreamView.height.toShort())
+        padTrace?.submitted("system-position", eventX.toInt(), eventY.toInt(), absolute = true)
     }
 
     /** Keeps the touch-to-wheel gesture available over blank space without moving the host cursor there. */
@@ -2112,12 +2140,14 @@ class TouchInputHandler(private val game: Game) {
                 TouchpadPointerSpeed.scaleFractionalDelta(rawDx, speedPercent),
                 TouchpadPointerSpeed.scaleFractionalDelta(rawDy, speedPercent)
             )
+            padTrace?.route("locked sample=$rawDx,$rawDy scaled=$dx,$dy")
             desktopMousePosition.move(dx, dy, target.width, target.height)
         }
         val x = desktopMousePosition.pixelX(target.width)
         val y = desktopMousePosition.pixelY(target.height)
         game.cursorServiceManager.positionDesktopCursor(x, y)
         game.conn?.sendMousePosition(x.toShort(), y.toShort(), target.width.toShort(), target.height.toShort())
+        padTrace?.submitted("locked-position", x, y, absolute = true)
     }
 
     internal fun showLockedMousePosition() {

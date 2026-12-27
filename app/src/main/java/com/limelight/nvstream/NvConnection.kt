@@ -656,22 +656,20 @@ open class NvConnection(
         }.start()
     }
 
+    // Native submission status, not an acknowledgement from the host. Read on the input thread.
+    internal var lastMouseSubmission: Int? = null
+        private set
+
     fun sendMouseMove(deltaX: Short, deltaY: Short) {
-        if (!isMonkey) {
-            MoonBridge.sendMouseMove(deltaX, deltaY)
-        }
+        lastMouseSubmission = if (isMonkey) null else MoonBridge.sendMouseMove(deltaX, deltaY)
     }
 
     open fun sendMousePosition(x: Short, y: Short, referenceWidth: Short, referenceHeight: Short) {
-        if (!isMonkey) {
-            MoonBridge.sendMousePosition(x, y, referenceWidth, referenceHeight)
-        }
+        lastMouseSubmission = if (isMonkey) null else MoonBridge.sendMousePosition(x, y, referenceWidth, referenceHeight)
     }
 
     fun sendMouseMoveAsMousePosition(deltaX: Short, deltaY: Short, referenceWidth: Short, referenceHeight: Short) {
-        if (!isMonkey) {
-            MoonBridge.sendMouseMoveAsMousePosition(deltaX, deltaY, referenceWidth, referenceHeight)
-        }
+        lastMouseSubmission = if (isMonkey) null else MoonBridge.sendMouseMoveAsMousePosition(deltaX, deltaY, referenceWidth, referenceHeight)
     }
 
     open fun sendMouseButtonDown(mouseButton: Byte) {

@@ -47,6 +47,8 @@ import android.widget.Toast
 import android.view.animation.AnimationUtils
 
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import com.limelight.binding.input.PadTrace
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
@@ -1243,6 +1245,57 @@ class StreamSettings : ThemedAppCompatActivity() {
                 "settings_audio_vibration" to "checkbox_audio_vibration",
                 "settings_performance_overlay" to "checkbox_enable_perf_overlay",
             )
+        }
+
+        private val savePadReport = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val app = requireContext().applicationContext
+            lifecycleScope.launch {
+                val message = try {
+                    PadTrace.export(app, uri)
+                    R.string.pad_test_saved
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    R.string.pad_test_error
+                }
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        private fun setupPadReport() {
+            val arm = findPreference<CheckBoxPreference>(PadTrace.ARM)
+            val export = findPreference<Preference>("pad_test_export")
+            val clear = findPreference<Preference>("pad_test_clear")
+            listOfNotNull(arm, export, clear).forEach { it.isVisible = BuildConfig.DEBUG }
+            if (!BuildConfig.DEBUG) return
+            val app = requireContext().applicationContext
+            export?.setOnPreferenceClickListener {
+                lifecycleScope.launch {
+                    if (!PadTrace.hasReport(app)) {
+                        Toast.makeText(app, R.string.pad_test_empty, Toast.LENGTH_LONG).show()
+                    } else if (isAdded) {
+                        try {
+                            savePadReport.launch("VPlus-PadTest-${System.currentTimeMillis()}.txt")
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(app, R.string.pad_test_error, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                true
+            }
+            clear?.setOnPreferenceClickListener {
+                AlertDialog.Builder(requireContext())
+                    .setMessage(R.string.pad_test_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        lifecycleScope.launch {
+                            PadTrace.clear(app)
+                            Toast.makeText(app, R.string.pad_test_cleared, Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+                true
+            }
         }
 
         private var pendingSyncExportString: String = ""
@@ -3312,6 +3365,7 @@ class StreamSettings : ThemedAppCompatActivity() {
             }
             setupInputModePresetPreference()
             setupRemoteDesktopMouseModePreference()
+            setupPadReport()
             setupPerfOverlayPreferences()
             setupMicrophoneButtonPositionPreference()
             setupFloatBallSettings()
