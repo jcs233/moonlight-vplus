@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: pad-test-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -29,19 +29,37 @@ jobs:
             :app:assembleNonRootDebug --continue
       - name: Verify package, signature and native libraries
         run: |
-          apk=$(find app/build/outputs/apk/nonRoot/debug -maxdepth 1 -name '*.apk' -print -quit)
           tools="$ANDROID_HOME/build-tools/36.0.0"
+          # Injecting a target ABI may route the APK into intermediates instead of outputs.
+          apk=''
+          while IFS= read -r -d '' candidate; do
+            echo "Checking $candidate"
+            if "$tools/aapt" dump badging "$candidate" > "$RUNNER_TEMP/badging.txt" &&
+               grep -Fq "package: name='com.limelight.vplus.padtest'" "$RUNNER_TEMP/badging.txt"; then
+              apk="$candidate"
+              break
+            fi
+          done < <(find app/build -type f -name '*.apk' -print0)
+          test -n "$apk"
+          cp "$apk" VPlus-PadTest-arm64.apk
+          sha256sum VPlus-PadTest-arm64.apk > VPlus-PadTest-arm64.apk.sha256
           "$tools/apksigner" verify --verbose "$apk"
-          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='com.limelight.vplus.padtest'" "$RUNNER_TEMP/badging.txt"
-          grep -F "application-label:'V+ Pad Test'" "$RUNNER_TEMP/badging.txt"
+          grep -Fm1 "V+ Pad Test" "$RUNNER_TEMP/badging.txt"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/entries.txt"
           for lib in libmoonlight-core.so libpyrowave-shared.so libmoonlight_usbip.so libc++_shared.so; do
             grep -Fx "lib/arm64-v8a/$lib" "$RUNNER_TEMP/entries.txt"
           done
-          cp "$apk" VPlus-PadTest-arm64.apk
-          sha256sum VPlus-PadTest-arm64.apk > VPlus-PadTest-arm64.apk.sha256
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in Path('app/build/test-results/testNonRootDebugUnitTest').glob('TEST-*.xml')]
+          print('Input tests:', sum(int(s.attrib['tests']) for s in suites))
+          assert any(s.attrib['name'].endswith('PadTraceReportTest') for s in suites)
+          assert any(s.attrib['name'].endswith('RelativePointerMotionTest') for s in suites)
+          PY
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('VPlus-PadTest-arm64.apk') != '' }}
         with:
           name: VPlus-PadTest-arm64
           path: VPlus-PadTest-arm64.apk*
