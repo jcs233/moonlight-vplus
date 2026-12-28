@@ -229,9 +229,9 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ".vplus.padtest"
-            versionNameSuffix "-padtest.1"
-            resValue "string", "app_label", "V+ Pad Test"
+            applicationIdSuffix ".vplus.padtest2"
+            versionNameSuffix "-padtest.2"
+            resValue "string", "app_label", "V+ Pad Test 2"
             resValue "string", "app_label_root", "V+ Pad Test (Root)"
 
             minifyEnabled false

@@ -25,7 +25,7 @@ jobs:
       - name: Test input and build ARM64 client
         run: |
           ./gradlew --console=plain --max-workers=4 -Pandroid.injected.build.abi=arm64-v8a \
-            :app:testNonRootDebugUnitTest --tests 'com.limelight.binding.input.*' \
+            :app:testNonRootDebugUnitTest --tests 'com.limelight.binding.input.*' --tests 'com.limelight.AbsoluteMouseFallbackTest' \
             :app:assembleNonRootDebug --continue
       - name: Verify package, signature and native libraries
         run: |
@@ -35,7 +35,7 @@ jobs:
           while IFS= read -r -d '' candidate; do
             echo "Checking $candidate"
             if "$tools/aapt" dump badging "$candidate" > "$RUNNER_TEMP/badging.txt" &&
-               grep -Fq "package: name='com.limelight.vplus.padtest'" "$RUNNER_TEMP/badging.txt"; then
+               grep -Fq "package: name='com.limelight.vplus.padtest2'" "$RUNNER_TEMP/badging.txt"; then
               apk="$candidate"
               break
             fi
@@ -44,8 +44,8 @@ jobs:
           cp "$apk" VPlus-PadTest-arm64.apk
           sha256sum VPlus-PadTest-arm64.apk > VPlus-PadTest-arm64.apk.sha256
           "$tools/apksigner" verify --verbose "$apk"
-          grep -F "package: name='com.limelight.vplus.padtest'" "$RUNNER_TEMP/badging.txt"
-          grep -Fm1 "V+ Pad Test" "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.limelight.vplus.padtest2'" "$RUNNER_TEMP/badging.txt"
+          grep -Fm1 "V+ Pad Test 2" "$RUNNER_TEMP/badging.txt"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/entries.txt"
           for lib in libmoonlight-core.so libpyrowave-shared.so libmoonlight_usbip.so libc++_shared.so; do
             grep -Fx "lib/arm64-v8a/$lib" "$RUNNER_TEMP/entries.txt"
@@ -55,6 +55,7 @@ jobs:
           import xml.etree.ElementTree as ET
           suites = [ET.parse(p).getroot() for p in Path('app/build/test-results/testNonRootDebugUnitTest').glob('TEST-*.xml')]
           print('Input tests:', sum(int(s.attrib['tests']) for s in suites))
+          assert any(s.attrib['name'].endswith('AbsoluteMouseFallbackTest') for s in suites)
           assert any(s.attrib['name'].endswith('PadTraceReportTest') for s in suites)
           assert any(s.attrib['name'].endswith('RelativePointerMotionTest') for s in suites)
           PY

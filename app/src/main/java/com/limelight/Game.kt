@@ -404,6 +404,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     private fun onDesktopCaptureChanged(captured: Boolean) {
+        conn?.pointerReport?.mark(SystemClock.uptimeMillis(), "pointerCapture=$captured")
         if (!captured && ::touchInputHandler.isInitialized) touchInputHandler.resetPointerMotion()
         if (!lockCaptureRequested) return
         if (captured && wantsLockCapture()) {
@@ -449,6 +450,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     lateinit var keyboardInputHandler: KeyboardInputHandler
 
     private var decoderRenderer: MediaCodecDecoderRenderer? = null
+    internal fun padVideoTiming(nowMs: Long): String = decoderRenderer?.padVideoTiming(nowMs) ?: "video=unavailable"
     private var framegenCapture: FramegenCapture? = null
     private val framegenAdaptiveController = FramegenAdaptiveController()
     private val framegenSurfaceExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
@@ -2208,6 +2210,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        conn?.pointerReport?.mark(SystemClock.uptimeMillis(), "windowFocus=$hasFocus")
         updateControllerWindowFocus()
         if (::controllerMouseHud.isInitialized) controllerMouseHud.onWindowFocusChanged(hasFocus)
         resetVirtualKeyboardInput()
@@ -2306,7 +2309,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     override fun onDestroy() {
-        if (::touchInputHandler.isInitialized) touchInputHandler.savePadTrace()
+        if (::touchInputHandler.isInitialized) touchInputHandler.finishPadTrace()
         destroying = true
         suspendAbsoluteMouseLock()
         crownInputDialog?.dismiss()
@@ -3083,6 +3086,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
      * 后台恢复保留保活服务，Surface 销毁和 onStop 的先后顺序不影响该决定。
      */
     private fun stopConnection(reason: StreamStopReason) {
+        if (::touchInputHandler.isInitialized) touchInputHandler.finishPadTrace()
         suspendAbsoluteMouseLock()
         if (::notificationOverlayManager.isInitialized) notificationOverlayManager.reset()
         if (::touchInputHandler.isInitialized) {
@@ -3953,6 +3957,8 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         enrichFramegenPerformanceInfo(performanceInfo)
         // 缓存最新性能数据，供 ABR 服务使用
         latestPerfInfo = performanceInfo
+        conn?.pointerReport?.mark(SystemClock.uptimeMillis(),
+            "rttMs=${performanceInfo.rttInfo shr 32} receivedFps=${performanceInfo.receivedFps} renderedFps=${performanceInfo.renderedFps}")
 
         runOnUiThread {
             if (controllerManager != null && performanceInfoDisplays.isNotEmpty()) {
@@ -3992,6 +3998,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     }
 
     override fun onVideoFrameLoss(framesLost: Int, frameNumber: Int) {
+        conn?.pointerReport?.mark(SystemClock.uptimeMillis(), "videoLost=$framesLost frame=$frameNumber")
         if (framegenCapture != null) {
             framegenAdaptiveController.onFrameLossEvent(framesLost, frameNumber)
         }

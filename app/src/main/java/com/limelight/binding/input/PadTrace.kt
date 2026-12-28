@@ -3,6 +3,8 @@ package com.limelight.binding.input
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.AtomicFile
 import android.view.InputDevice
@@ -21,8 +23,11 @@ import kotlinx.coroutines.withContext
 internal class PadTrace private constructor(private val game: Game) {
     private val generation = epoch.incrementAndGet()
     private val started = SystemClock.uptimeMillis()
-    private val report = PadTraceReport()
-    private val header = "V+ Pad Test v1 build=${BuildConfig.VERSION_NAME} api=${Build.VERSION.SDK_INT} model=${Build.MANUFACTURER} ${Build.MODEL}"
+    private val report = PadTraceReport(started = started)
+    private val connection = game.conn
+    private val timer = Handler(Looper.getMainLooper())
+    private val stopTask = Runnable { finish() }
+    private val header = "V+ Pad Test v2 startUnixMs=${System.currentTimeMillis()} build=${BuildConfig.VERSION_NAME} api=${Build.VERSION.SDK_INT} model=${Build.MANUFACTURER} ${Build.MODEL}"
     private var nextFlush = started + 5000L
     private var device = -1
     private var source = -1
@@ -34,6 +39,8 @@ internal class PadTrace private constructor(private val game: Game) {
     private var selected = false
 
     init {
+        connection?.pointerReport = report
+        timer.postDelayed(stopTask, 120000L)
         report.line("start mode=${game.prefConfig.externalMouseMode} nativePad=${game.prefConfig.optimizeHardwareTouchpad}")
         save()
     }
@@ -48,9 +55,7 @@ internal class PadTrace private constructor(private val game: Game) {
             event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER) return
         val now = SystemClock.uptimeMillis()
         if (now - started >= 120000L) {
-            report.line("end time_limit")
-            save()
-            recording = false
+            finish()
             return
         }
         if (now >= nextFlush) {
@@ -89,18 +94,25 @@ internal class PadTrace private constructor(private val game: Game) {
         baseline = event.actionMasked != MotionEvent.ACTION_CANCEL && event.actionMasked != MotionEvent.ACTION_UP
         val rx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
         val ry = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
-        report.input("t=${event.eventTime - started} dev=$device src=0x${source.toString(16)} tool=${event.getToolType(0)} a=${event.actionMasked} fingers=${event.pointerCount} history=${event.historySize} grab=${game.grabbedInput} capture=${provider.isCapturingActive()} xy=$dx,$dy rel=$rx,$ry")
+        val lag = now - event.eventTime
+        report.input("t=${event.eventTime - started} received=${now - started} lagMs=$lag ${game.padVideoTiming(now)} dev=$device src=0x${source.toString(16)} tool=${event.getToolType(0)} a=${event.actionMasked} fingers=${event.pointerCount} history=${event.historySize} grab=${game.grabbedInput} capture=${provider.isCapturingActive()} xy=$dx,$dy rel=$rx,$ry", lag)
     }
 
-    fun route(name: String) { if (selected) report.line("  route=$name") }
+    fun route(name: String) { if (selected) report.route(name) }
 
     fun motion(rawX: Float, rawY: Float, x: Float, y: Float, dx: Short, dy: Short,
                priorTruncation: Boolean, carry: Pair<Float, Float>) {
         if (selected) report.motion(rawX, rawY, x, y, dx.toInt(), dy.toInt(), priorTruncation, carry.first, carry.second)
     }
 
-    fun submitted(kind: String, x: Int, y: Int, absolute: Boolean = false) {
-        if (selected) report.submitted(kind, game.conn?.lastMouseSubmission, x, y, absolute)
+    fun finish() {
+        if (!recording) return
+        timer.removeCallbacks(stopTask)
+        connection?.let { if (it.pointerReport === report) it.pointerReport = null }
+        selected = false
+        report.mark(SystemClock.uptimeMillis(), "end")
+        save()
+        recording = false
     }
 
     fun save() {

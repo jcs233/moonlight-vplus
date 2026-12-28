@@ -262,6 +262,16 @@ class MediaCodecDecoderRenderer(
 
     private var lastTimestampUs: Long = 0
     private var lastFrameNumber = 0
+    // Monotonic times only. The surface callback can be batched and is not available for all codecs.
+    @Volatile private var lastDecodeInputMs = 0L
+    @Volatile private var lastSurfaceFrameNs = 0L
+    internal fun padVideoTiming(nowMs: Long): String {
+        val received = lastDecodeInputMs
+        val displayed = lastSurfaceFrameNs
+        val inputAge = if (received > 0) nowMs - received else null
+        val surfaceAge = if (displayed > 0) (System.nanoTime() - displayed) / 1_000_000L else null
+        return "decodeInputAgeMs=$inputAge surfaceAgeMs=$surfaceAge"
+    }
     private var pyrowavePendingDiscardedFrames = 0
     private var refreshRate = 0
 
@@ -1742,6 +1752,7 @@ class MediaCodecDecoderRenderer(
 
         if (USE_FRAME_RENDER_TIME && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             videoDecoder!!.setOnFrameRenderedListener({ codec, presentationTimeUs, renderTimeNanos ->
+                lastSurfaceFrameNs = renderTimeNanos
                 resolutionFramePresented(codec, presentationTimeUs)
                 // 首帧实际显示到 surface 的时刻（最准的"画面已上屏"时机）
                 if (!firstFrameDelivered) {
@@ -3007,6 +3018,7 @@ class MediaCodecDecoderRenderer(
             needsIdrOnResume = false
         }
 
+        lastDecodeInputMs = SystemClock.uptimeMillis()
         if (lastFrameNumber == 0) {
             activeWindowVideoStats.measurementStartTimestamp = SystemClock.uptimeMillis()
         } else if (frameNumber > lastFrameNumber + 1) {

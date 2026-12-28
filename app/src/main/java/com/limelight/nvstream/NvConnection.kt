@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.view.Display
 
 import com.limelight.utils.NetHelper
+import com.limelight.binding.input.PadTraceReport
 
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -656,20 +657,32 @@ open class NvConnection(
         }.start()
     }
 
-    // Native submission status, not an acknowledgement from the host. Read on the input thread.
-    internal var lastMouseSubmission: Int? = null
-        private set
+    // Observe the connection boundary so other sources cannot silently reposition the pointer
+    // between two touchpad submissions. The native return value is not a host acknowledgement.
+    @Volatile internal var pointerReport: PadTraceReport? = null
+
+    private inline fun submitPointer(kind: String, x: Short, y: Short, absolute: Boolean, send: () -> Int) {
+        val report = pointerReport
+        val before = if (report == null) 0L else SystemClock.uptimeMillis()
+        val result = if (isMonkey) null else send()
+        if (report != null) {
+            val now = SystemClock.uptimeMillis()
+            report.submitted(kind, result, x.toInt(), y.toInt(), absolute, now, now - before)
+        }
+    }
 
     fun sendMouseMove(deltaX: Short, deltaY: Short) {
-        lastMouseSubmission = if (isMonkey) null else MoonBridge.sendMouseMove(deltaX, deltaY)
+        submitPointer("relative", deltaX, deltaY, false) { MoonBridge.sendMouseMove(deltaX, deltaY) }
     }
 
     open fun sendMousePosition(x: Short, y: Short, referenceWidth: Short, referenceHeight: Short) {
-        lastMouseSubmission = if (isMonkey) null else MoonBridge.sendMousePosition(x, y, referenceWidth, referenceHeight)
+        submitPointer("absolute", x, y, true) { MoonBridge.sendMousePosition(x, y, referenceWidth, referenceHeight) }
     }
 
     fun sendMouseMoveAsMousePosition(deltaX: Short, deltaY: Short, referenceWidth: Short, referenceHeight: Short) {
-        lastMouseSubmission = if (isMonkey) null else MoonBridge.sendMouseMoveAsMousePosition(deltaX, deltaY, referenceWidth, referenceHeight)
+        submitPointer("relative-as-position", deltaX, deltaY, false) {
+            MoonBridge.sendMouseMoveAsMousePosition(deltaX, deltaY, referenceWidth, referenceHeight)
+        }
     }
 
     open fun sendMouseButtonDown(mouseButton: Byte) {
@@ -744,6 +757,7 @@ open class NvConnection(
         contactAreaMajor: Float, contactAreaMinor: Float, rotation: Short
     ): Int {
         return if (!isMonkey) {
+            pointerReport?.mark(SystemClock.uptimeMillis(), "other=sendTouchEvent")
             MoonBridge.sendTouchEvent(eventType, pointerId, x, y, pressureOrDistance, contactAreaMajor, contactAreaMinor, rotation)
         } else {
             MoonBridge.LI_ERR_UNSUPPORTED
@@ -756,6 +770,7 @@ open class NvConnection(
         deviceWidthMm: Short, deviceHeightMm: Short, buttonState: Byte
     ): Int {
         return if (!isMonkey) {
+            pointerReport?.mark(SystemClock.uptimeMillis(), "other=sendTouchpadEvent")
             MoonBridge.sendTouchpadEvent(
                 eventType, pointerId, x, y, pressure,
                 contactAreaMajor, contactAreaMinor, rotation,
@@ -772,6 +787,7 @@ open class NvConnection(
         deviceWidthMm: Short, deviceHeightMm: Short, buttonState: Byte
     ): Int {
         return if (!isMonkey) {
+            pointerReport?.mark(SystemClock.uptimeMillis(), "other=sendTouchpadFrameEvent")
             MoonBridge.sendTouchpadFrameEvent(
                 contactCount, eventTypes, pointerIds,
                 x, y, pressure, rotation,
@@ -788,6 +804,7 @@ open class NvConnection(
         rotation: Short, tilt: Byte
     ): Int {
         return if (!isMonkey) {
+            pointerReport?.mark(SystemClock.uptimeMillis(), "other=sendPenEvent")
             MoonBridge.sendPenEvent(eventType, toolType, penButtons, x, y, pressureOrDistance, contactAreaMajor, contactAreaMinor, rotation, tilt)
         } else {
             MoonBridge.LI_ERR_UNSUPPORTED

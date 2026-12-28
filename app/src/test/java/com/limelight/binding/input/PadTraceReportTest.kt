@@ -18,6 +18,21 @@ class PadTraceReportTest {
         assertTrue(report.contains("legacy=0,0 out=1,0"))
     }
 
+    @Test fun routeSwitchesAndDelayedCallbacksSurviveEviction() {
+        val trace = PadTraceReport(limit = 4, started = 700L)
+        trace.input("delayed", 68L)
+        trace.route("blocked-absolute-locked")
+        trace.submitted("relative", 0, -3, 0, false, 705L)
+        trace.submitted("absolute", 0, 2167, 1732, true, 798L)
+        trace.submitted("relative", 0, 1, 0, false, 812L, 2L)
+        val text = trace.snapshot("header", 120L).joinToString("\n")
+        assertTrue(text.contains("absoluteSubmissions=1 routeSwitches=2 blockedAbsolute=1 maxRelativeAxis=3 dispatchOver32ms=1"))
+        assertTrue(text.contains("at=112 gapMs=14 costMs=2"))
+        assertTrue(text.contains("switch=absolute->relative"))
+        assertFalse(text.contains("2167"))
+        assertFalse(text.contains("1732"))
+    }
+
     @Test fun absolutePositionsAreNotExportedAndQueueIsBounded() {
         val trace = PadTraceReport(2)
         trace.line("expired")

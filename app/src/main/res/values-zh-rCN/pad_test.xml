@@ -1,7 +1,7 @@
 <resources>
     <string name="pad_test_arm">记录下次串流的触控板输入</string>
-    <string name="pad_test_info">仅记录下次串流的前 2 分钟，包含设备型号、指针移动、输入模式和客户端提交结果。不记录按键内容和主机地址。只保存在本机，会覆盖上次记录。</string>
-    <string name="pad_test_started">已开始记录，限时 2 分钟。请分别试试慢滑和正常滑动。</string>
+    <string name="pad_test_info">仅记录下次串流的前 2 分钟，包含设备型号、指针移动、输入模式、客户端提交结果和视频帧时间。不记录按键内容和主机地址。只保存在本机，会覆盖上次记录。</string>
+    <string name="pad_test_started">已开始记录，限时 2 分钟。发生跳动后，请停手 2 秒。</string>
     <string name="pad_test_export">导出触控板日志</string>
     <string name="pad_test_export_summary">退出串流后，将最近一次记录保存为 TXT 文件。</string>
     <string name="pad_test_empty">暂无可导出的日志，请先开启记录，串流后再回到这里。</string>
